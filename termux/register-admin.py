@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import fcntl
+import tempfile
 import json
 import os
 import sys
@@ -25,12 +27,18 @@ entry = {
     "open_url": f"http://127.0.0.1:{port}",
     "process_match": f"{expense_root}/.venv/bin/python termux/run-web.py",
 }
-try:
-    payload = json.loads(registry.read_text(encoding="utf-8")) if registry.exists() else {"apps": []}
-except (json.JSONDecodeError, OSError):
-    payload = {"apps": []}
-apps = [app for app in payload.get("apps", []) if app.get("id") != entry["id"]]
-apps.append(entry)
 registry.parent.mkdir(parents=True, exist_ok=True)
-registry.write_text(json.dumps({"apps": apps}, indent=2) + "\n", encoding="utf-8")
-registry.chmod(0o600)
+with registry.with_name(registry.name + ".lock").open("a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    payload = json.loads(registry.read_text()) if registry.exists() else {"apps": []}
+    apps = payload["apps"]
+    if not isinstance(apps, list):
+        raise ValueError("Invalid apps registry")
+    if any(row.get("id") != entry["id"] and str(row.get("port")) == str(port) for row in apps):
+        raise ValueError(f"Another app is registered on port {port}. Check the saved port.")
+    existing = next((row for row in apps if row.get("id") == entry["id"]), {})
+    payload["apps"] = [row for row in apps if row.get("id") != entry["id"]] + [{**existing, **entry}]
+    with tempfile.NamedTemporaryFile(mode="w", dir=registry.parent, delete=False) as handle:
+        json.dump(payload, handle, indent=2)
+        handle.write("\n")
+    os.replace(handle.name, registry)
