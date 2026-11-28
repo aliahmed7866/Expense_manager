@@ -27,5 +27,7 @@ jobs:
         run: python -m compileall -q .
       - name: Validate Termux shell scripts
         run: bash -n termux/*.sh
+      - name: Install service test runtime
+        run: sudo apt-get update && sudo apt-get install -y runit
       - name: Run tests
         run: python -m pytest -q

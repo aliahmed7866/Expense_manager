@@ -37,5 +37,5 @@ def test_auto_deploy_is_noninteractive_observable_and_runnable_once():
     assert '"${1:-}" = "--once"' in script
     assert "deploy-status.txt" in script
     assert "deploy.log" in script
-    assert "git merge --ff-only" in script
+    assert "merge --ff-only" in script
     assert 'exec bash "$APP_DIR/termux/auto-deploy.sh"' in script

@@ -33,6 +33,7 @@ fi
 cat > "$SERVICE_DIR/run.new" <<EOF
 #!/data/data/com.termux/files/usr/bin/bash
 exec 2>&1
+[ ! -e "$SERVICE_DIR/down" ] || { sv down "$SERVICE_DIR"; exit 0; }
 cd "$APP_DIR"
 [ -f "$ENV_FILE" ] && . "$ENV_FILE"
 exec "$VENV_DIR/bin/python" termux/run-web.py
@@ -48,10 +49,13 @@ command -v flock >/dev/null || pkg install -y util-linux
 exec 8>"$SERVICE_DIR/.control.lock"
 flock -w 20 8 || { echo 'Service control is busy. Retry the update.' >&2; exit 1; }
 # Migrate a Stop issued by an older hub (runsv's wanted-state byte is "d").
-if [ -r "$SERVICE_DIR/supervise/status" ] && [ "$(dd if="$SERVICE_DIR/supervise/status" bs=1 skip=17 count=1 2>/dev/null)" = d ]; then
+. "$APP_DIR/termux/service-control.sh"
+if supervisor_ready "$SERVICE_DIR" && [ -r "$SERVICE_DIR/supervise/status" ] && [ "$(dd if="$SERVICE_DIR/supervise/status" bs=1 skip=17 count=1 2>/dev/null)" = d ]; then
   touch "$SERVICE_DIR/down"
 fi
+ensure_supervisor "$SERVICE_DIR"
 if [ -e "$SERVICE_DIR/down" ]; then
+  sv -w 10 down "$SERVICE_DIR"
   echo 'Updated service files. The app is set to Off.'
   exit 0
 fi
