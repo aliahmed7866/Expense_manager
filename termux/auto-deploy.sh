@@ -99,7 +99,7 @@ deploy_once() {
   fi
 
   printf '%s\n' "$remote_sha" > "$LAST_SUCCESSFUL_FILE"
-  write_status "deployed" "Pocketwise updated and restarted successfully." "$remote_sha"
+  write_status "deployed" "Pocketwise update installed." "$remote_sha"
   log_message "SUCCESS deployed $remote_sha"
   DEPLOYED_UPDATE=1
 }

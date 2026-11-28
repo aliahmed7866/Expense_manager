@@ -1251,3 +1251,13 @@ button,
  .recurring-actions{grid-column:1/-1}
  .bottom-nav a{font-size:.66rem;padding:8px 4px}
 }
+
+@media (max-width: 700px) {
+  .mobile-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+  .mobile-export { display: inline-flex; align-items: center; min-height: 44px; font-size: .9rem; }
+  .bottom-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+  .bottom-nav a { display: grid; place-items: center; min-height: 44px; padding: 4px; font-size: .8rem; }
+  main { padding-bottom: calc(118px + env(safe-area-inset-bottom)); }
+}
+.plan-grid > .card { min-width: 0; }
+.timeline-table { max-width: 100%; overflow-x: auto; }

@@ -28,14 +28,14 @@
       <p class="privacy-note">Stored privately on this device.</p>
     </aside>
     <main>
-      <header class="mobile-head"><a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">£</span><span>Pocket<span>wise</span></span></a></header>
+      <header class="mobile-head"><a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">£</span><span>Pocket<span>wise</span></span></a><a href="{{ url_for('export_csv') }}" class="mobile-export">Export CSV</a></header>
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
       {% endwith %}
       {% block content %}{% endblock %}
     </main>
   </div>
-  <nav class="bottom-nav">
+  <nav class="bottom-nav" aria-label="Pocketwise sections">
     <a class="{{ 'active' if request.endpoint == 'dashboard' }}" href="{{ url_for('dashboard') }}">Overview</a>
     <a class="{{ 'active' if request.endpoint == 'transactions' }}" href="{{ url_for('transactions') }}">Transactions</a>
     <a class="{{ 'active' if request.endpoint == 'budgets' }}" href="{{ url_for('budgets') }}">Budgets</a>
