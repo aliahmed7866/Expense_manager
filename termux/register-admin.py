@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import fcntl
+import tempfile
 import json
 import os
 import sys
@@ -25,12 +27,22 @@ entry = {
     "open_url": f"http://127.0.0.1:{port}",
     "process_match": f"{expense_root}/.venv/bin/python termux/run-web.py",
 }
-try:
-    payload = json.loads(registry.read_text(encoding="utf-8")) if registry.exists() else {"apps": []}
-except (json.JSONDecodeError, OSError):
-    payload = {"apps": []}
-apps = [app for app in payload.get("apps", []) if app.get("id") != entry["id"]]
-apps.append(entry)
+
 registry.parent.mkdir(parents=True, exist_ok=True)
-registry.write_text(json.dumps({"apps": apps}, indent=2) + "\n", encoding="utf-8")
-registry.chmod(0o600)
+with registry.with_name(registry.name + ".lock").open("a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    payload = json.loads(registry.read_text()) if registry.exists() else {"apps": []}
+    if not isinstance(payload, dict) or not isinstance(payload.get("apps"), list):
+        raise ValueError("Invalid Admin Hub registry. Existing settings were preserved.")
+    for row in payload["apps"]:
+        if row.get("id") != entry["id"] and str(row.get("port")) == str(port):
+            raise ValueError(f"Port {port} is registered to {row.get('name', row.get('id'))}. Choose a free port.")
+    current = next((row for row in payload["apps"] if row.get("id") == entry["id"]), None)
+    if current is None:
+        payload["apps"].append(entry)
+    else:
+        current.update(entry)
+    with tempfile.NamedTemporaryFile(mode="w", dir=registry.parent, delete=False) as out:
+        json.dump(payload, out, indent=2)
+        out.write("\n")
+    os.replace(out.name, registry)

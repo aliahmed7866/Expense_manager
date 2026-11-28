@@ -10,6 +10,7 @@ SERVICE_DIR="$PREFIX/var/service/expense-manager"
 AYCF_REGISTRY="${AYCF_ADMIN_REGISTRY:-$HOME/.config/aycf/apps.json}"
 
 cd "$APP_DIR"
+command -v flock >/dev/null 2>&1 || pkg install -y util-linux
 command -v sv >/dev/null 2>&1 || pkg install -y termux-services
 [ -d "$VENV_DIR" ] || python -m venv "$VENV_DIR"
 REQ_HASH="$(sha256sum requirements.txt | awk '{print $1}')"
@@ -39,11 +40,18 @@ EOF
 chmod +x "$SERVICE_DIR/run"
 
 "$VENV_DIR/bin/python" "$APP_DIR/termux/register-admin.py" "$AYCF_REGISTRY" "$PORT"
+# Serialize activation with Admin Hub so an update cannot undo Stop.
+exec 8>"$SERVICE_DIR/.power.lock"
+flock -w 30 8
+if [ -e "$SERVICE_DIR/down" ]; then
+  echo "Updated service files. The service is switched off."
+  exit 0
+fi
 sv-enable expense-manager >/dev/null 2>&1 || true
 sv restart expense-manager >/dev/null 2>&1 || sv up expense-manager >/dev/null 2>&1 || true
 
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if curl -fsS --max-time 5 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
+  if "$VENV_DIR/bin/python" -c 'import json, sys, urllib.request as u; sys.exit(json.load(u.urlopen(sys.argv[1], timeout=3)).get("service") != "expense-manager")' "http://127.0.0.1:$PORT/health" 2>/dev/null; then
     echo "[Expense Manager] Ready: http://127.0.0.1:$PORT"
     exit 0
   fi
