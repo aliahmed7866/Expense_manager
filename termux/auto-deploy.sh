@@ -46,7 +46,7 @@ deploy_once() {
   fi
   cd "$APP_DIR" || return 1
 
-  if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+  if [ -n "$(git -c core.fileMode=false status --porcelain --untracked-files=no 2>/dev/null)" ]; then
     write_status "blocked" "Tracked local changes are preventing an automatic update."
     log_message "BLOCKED tracked local changes prevent deployment"
     return 1
@@ -87,7 +87,7 @@ deploy_once() {
       return 1
     fi
   fi
-  if ! git merge --ff-only --quiet "$fetched_sha" 2>>"$LOG_FILE"; then
+  if ! git -c core.fileMode=false merge --ff-only --quiet "$fetched_sha" 2>>"$LOG_FILE"; then
     write_status "blocked" "The local branch cannot fast-forward. See deploy.log." "$remote_sha"
     log_message "BLOCKED fast-forward failed"
     return 1
