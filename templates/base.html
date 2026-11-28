@@ -23,12 +23,12 @@
         <a class="{{ 'active' if request.endpoint == 'financial_plan' }}" href="{{ url_for('financial_plan') }}">Home plan</a>
         <a class="{{ 'active' if request.endpoint in ('recurring','post_recurring','skip_recurring','delete_recurring') }}" href="{{ url_for('recurring') }}">Recurring</a>
         <a class="{{ 'active' if request.endpoint in ('debts','pay_debt','delete_debt_payment','archive_debt','edit_debt','set_debt_strategy') }}" href="{{ url_for('debts') }}">Debts</a>
-        <a href="{{ url_for('export_csv') }}">Export data</a>
+        <a href="{{ url_for('export_csv') }}">Transactions CSV</a>
       </nav>
       <p class="privacy-note">Stored privately on this device.</p>
     </aside>
     <main>
-      <header class="mobile-head"><a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">£</span><span>Pocket<span>wise</span></span></a><a href="{{ url_for('export_csv') }}" class="mobile-export">Export CSV</a></header>
+      <header class="mobile-head"><a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">£</span><span>Pocket<span>wise</span></span></a><a href="{{ url_for('export_csv') }}" class="mobile-export">Transactions CSV</a></header>
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
       {% endwith %}

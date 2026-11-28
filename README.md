@@ -19,11 +19,17 @@ A private, mobile-first expense manager for the local Termux app suite. It track
 - LISA contribution, bonus, deposit-gap, buying-cost and emergency-buffer planning
 - Automatically replaces the £10,000 debt assumption with real tracked balances
 - Search and filtering
-- CSV export
+- CSV export of transactions
 - CSRF-protected forms and safe integer money storage
 - Health endpoint and runit/Termux service scripts
 - Automatic registration in the AYCF admin hub
 - One-tap expense, income and debt actions with a guided first-run state
+
+## What the CSV contains
+
+**Transactions CSV** downloads the transaction history for all months. It includes repayment transactions, but not the lender records or links needed to reconstruct repayment history. Budgets, recurring schedules and home-plan settings are also excluded. Keep the CSV for spreadsheets; it cannot restore Pocketwise.
+
+With the app’s dependencies installed, run `python tools/rehearse_recovery.py` to verify a full SQLite backup and restore against a disposable profile. The rehearsal uses synthetic entries only and never opens your normal database. It does not create a backup of your data.
 
 ## Run locally
 
