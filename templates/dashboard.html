@@ -15,12 +15,22 @@
 </section>
 <section class="card cashflow-card">
   <div class="section-head"><div><p class="eyebrow">Next 30 days</p><h2>Upcoming cash flow</h2></div><a href="{{ url_for('recurring') }}">Manage schedule</a></div>
+  <p class="muted">Today through <time datetime="{{ forecast_end.isoformat() }}">{{ forecast_end.strftime('%d %b %Y') }}</time>, inclusive.</p>
   <div class="forecast-summary">
     <div><span>Scheduled net change</span><strong class="{{ 'positive' if scheduled_net >= 0 else 'negative' }}">{{ scheduled_net|money }}</strong></div>
     <div><span>Projected available balance</span><strong class="{{ 'positive' if projected_balance >= 0 else 'negative' }}">{{ projected_balance|money }}</strong></div>
   </div>
+  {% if overdue_count %}
+    <p class="muted"><strong>Overdue: {{ overdue_count }} {{ 'schedule' if overdue_count == 1 else 'schedules' }}.</strong>
+      The forecast leaves out missed dates and still counts upcoming ones.
+      Record or skip overdue entries in <a href="{{ url_for('recurring') }}">Recurring</a>.
+    </p>
+  {% endif %}
+  {% if schedule_count > upcoming|length %}
+    <p class="muted">Showing {{ upcoming|length }} of {{ schedule_count }} schedules. The forecast includes all upcoming occurrences.</p>
+  {% endif %}
   {% if upcoming %}<div class="upcoming-strip">{% for row in upcoming %}
-    <div class="upcoming-entry"><span class="dot" style="--dot:{{ row.colour }}"></span><div><strong>{{ row.merchant }}</strong><small>{{ row.next_due }}</small></div><strong class="{{ 'positive' if row.kind == 'income' }}">{{ '+' if row.kind == 'income' else '−' }}{{ row.amount_pence|money }}</strong><form method="post" action="{{ url_for('post_recurring', entry_id=row.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button>Record</button></form></div>
+    <div class="upcoming-entry"><span class="dot" style="--dot:{{ row.colour }}"></span><div><strong>{{ row.merchant }}</strong><small>{% if row.next_due < forecast_start_iso %}Overdue · {% endif %}{{ row.next_due }}</small></div><strong class="{{ 'positive' if row.kind == 'income' }}">{{ '+' if row.kind == 'income' else '−' }}{{ row.amount_pence|money }}</strong><form method="post" action="{{ url_for('post_recurring', entry_id=row.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button>Record</button></form></div>
   {% endfor %}</div>{% else %}<div class="empty">No regular bills or income due in the next 30 days.</div>{% endif %}
 </section>
 <section class="card home-progress-card">

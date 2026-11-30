@@ -266,6 +266,35 @@ def next_recurring_date(current: date, cadence: str) -> date:
     raise ValueError("Choose a valid repeat frequency.")
 
 
+def recurring_occurrence_count(first_due: date, cadence: str, start: date, end: date) -> int:
+    """Count nominal occurrences in the inclusive window without posting them."""
+    if first_due > end or start > end:
+        return 0
+    if cadence == "weekly":
+        first_week = (max(0, (start - first_due).days) + 6) // 7
+        last_week = (end - first_due).days // 7
+        return max(0, last_week - first_week + 1)
+
+    # Follow the existing month-end clipping until the day is stable, then
+    # jump to the current month rather than looping over years of missed dates.
+    while first_due < start and first_due.day > 28:
+        first_due = next_recurring_date(first_due, cadence)
+    if first_due < start:
+        first_due = start.replace(day=first_due.day)
+        if first_due < start:
+            if (first_due.year, first_due.month) == (end.year, end.month):
+                return 0
+            first_due = next_recurring_date(first_due, cadence)
+
+    count = 0
+    while first_due <= end:
+        count += 1
+        if (first_due.year, first_due.month) == (end.year, end.month):
+            break
+        first_due = next_recurring_date(first_due, cadence)
+    return count
+
+
 def create_app(test_config: dict | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_mapping(
@@ -399,6 +428,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.get("/")
     def dashboard():
         month = valid_month(request.args.get("month"))
+        forecast_start = date.today()
+        forecast_end = forecast_start + timedelta(days=30)
+        upcoming = []
+        schedule_count = overdue_count = scheduled_net = 0
         with db() as connection:
             totals = connection.execute(
                 """SELECT
@@ -435,17 +468,23 @@ def create_app(test_config: dict | None = None) -> Flask:
                         WHERE dp.debt_id=d.id)), 0) paid
                    FROM debts d WHERE d.archived=0"""
             ).fetchone()
-            upcoming = connection.execute(
-                """SELECT r.*, c.name category, c.colour FROM recurring_entries r
+            schedules = connection.execute(
+                """SELECT r.id, r.kind, r.amount_pence, r.merchant, r.cadence, r.next_due, c.colour
+                   FROM recurring_entries r
                    JOIN categories c ON c.id=r.category_id
                    WHERE r.active=1 AND r.next_due<=?
-                   ORDER BY r.next_due, r.id LIMIT 6""",
-                ((date.today() + timedelta(days=30)).isoformat(),),
-            ).fetchall()
-            scheduled_net = sum(
-                row["amount_pence"] if row["kind"] == "income" else -row["amount_pence"]
-                for row in upcoming
+                   ORDER BY r.next_due, r.id""",
+                (forecast_end.isoformat(),),
             )
+            for row in schedules:
+                due = date.fromisoformat(row["next_due"])
+                schedule_count += 1
+                overdue_count += due < forecast_start
+                occurrences = recurring_occurrence_count(due, row["cadence"], forecast_start, forecast_end)
+                amount = row["amount_pence"] if row["kind"] == "income" else -row["amount_pence"]
+                scheduled_net += amount * occurrences
+                if len(upcoming) < 6:
+                    upcoming.append(row)
             lifetime_balance = connection.execute(
                 """SELECT COALESCE(SUM(CASE WHEN kind='income' THEN amount_pence ELSE -amount_pence END), 0)
                    FROM transactions"""
@@ -471,6 +510,10 @@ def create_app(test_config: dict | None = None) -> Flask:
             categories=categories, category_total=category_total, days=days, highest=highest,
             debt_summary=debt_summary,
             upcoming=upcoming,
+            schedule_count=schedule_count,
+            overdue_count=overdue_count,
+            forecast_start_iso=forecast_start.isoformat(),
+            forecast_end=forecast_end,
             scheduled_net=scheduled_net,
             projected_balance=lifetime_balance + scheduled_net,
             first_run=transaction_count == 0 and debt_summary["starting"] == 0,

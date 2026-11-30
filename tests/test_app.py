@@ -2,16 +2,20 @@ import csv
 import io
 import re
 import sqlite3
+from contextlib import closing
 from datetime import date
+from pathlib import Path
 
 import pytest
 
+import app as pocketwise
 from app import (
     FINANCIAL_PLAN_DEFAULTS,
     build_financial_projection,
     create_app,
     money_to_pence,
     next_recurring_date,
+    recurring_occurrence_count,
 )
 
 
@@ -315,3 +319,87 @@ def test_recurring_entry_can_be_skipped_without_transaction(client):
     assert "Side income" not in client.get(
         f"/transactions?month={date.today().strftime('%Y-%m')}"
     ).get_data(as_text=True)
+
+
+@pytest.fixture
+def forecast_client(client, monkeypatch):
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 11, 29)
+
+    monkeypatch.setattr(pocketwise, "date", FixedDate)
+    return client
+
+
+def add_schedule(client, name, amount, next_due, cadence="monthly", kind="expense"):
+    page = client.get("/recurring").get_data(as_text=True)
+    category = "Salary" if kind == "income" else "Bills"
+    result = client.post(
+        "/recurring",
+        data={"csrf_token": token(client), "kind": kind, "amount": amount, "merchant": name,
+              "category_id": find_category_id(page, category), "cadence": cadence, "next_due": next_due},
+    )
+    assert result.status_code == 302
+
+
+def test_cash_flow_counts_all_occurrences_beyond_six_actionable_rows(forecast_client):
+    client = forecast_client
+    add_income(client, amount="200.00")
+    add_schedule(client, "Weekly bill", "20", "2026-12-01", "weekly")
+    for bill in range(1, 7):
+        add_schedule(client, f"Monthly bill {bill}", "10", "2026-12-02")
+
+    page = client.get("/").get_data(as_text=True)
+    assert re.search(r'Scheduled net change</span><strong[^>]+>£-160\.00</strong>', page)
+    assert re.search(r'Projected available balance</span><strong[^>]+>£40\.00</strong>', page)
+    assert page.count('class="upcoming-entry"') == 6
+    assert "Showing 6 of 7 schedules" in page
+    assert "Monthly bill 6" not in page
+
+
+def test_cash_flow_counts_income_and_inclusive_dates_but_ignores_inactive(forecast_client):
+    client = forecast_client
+    add_schedule(client, "Today income", "3", "2026-11-29", kind="income")
+    add_schedule(client, "Last day income", "15", "2026-12-29", kind="income")
+    add_schedule(client, "Later income", "90", "2026-12-30", kind="income")
+    add_schedule(client, "Boundary-crossing bill", "5", "2026-12-23", "weekly")
+    add_schedule(client, "Removed bill", "20", "2026-12-01")
+    assert client.post("/recurring/5/delete", data={"csrf_token": token(client)}).status_code == 302
+
+    page = client.get("/").get_data(as_text=True)
+    # Today’s monthly income repeats on the end date: £3×2 + £15 − £5.
+    assert re.search(r'Scheduled net change</span><strong class="positive">£16\.00</strong>', page)
+    assert 'datetime="2026-12-29"' in page
+    assert "Today income" in page and "Last day income" in page
+    assert "Later income" not in page and "Removed bill" not in page
+
+
+def test_cash_flow_labels_overdue_and_does_not_change_the_database(forecast_client):
+    client = forecast_client
+    add_schedule(client, "Overdue weekly bill", "7", "2026-11-22", "weekly")
+    add_schedule(client, "Overdue monthly bill", "10", "2026-08-31")
+
+    database = Path(client.application.config["DATABASE"]).as_uri()
+    with closing(sqlite3.connect(database + "?mode=ro", uri=True)) as connection:
+        before = list(connection.iterdump())
+        for _ in range(2):
+            page = client.get("/").get_data(as_text=True)
+            assert re.search(r'Scheduled net change</span><strong[^>]+>£-45\.00</strong>', page)
+            assert "Overdue: 2 schedules" in page
+            assert "Overdue · 2026-11-22" in page and "Overdue · 2026-08-31" in page
+            assert "Record or skip overdue entries" in page
+        assert list(connection.iterdump()) == before
+
+    assert client.post("/recurring/1/skip", data={"csrf_token": token(client)}).status_code == 302
+    page = client.get("/").get_data(as_text=True)
+    assert "Overdue: 1 schedule" in page
+    assert "Overdue · 2026-11-22" not in page
+    assert re.search(r'Scheduled net change</span><strong[^>]+>£-45\.00</strong>', page)
+
+
+def test_cash_flow_keeps_existing_month_clipping_for_old_dates():
+    start, end = date(2026, 11, 29), date(2026, 12, 29)
+    assert recurring_occurrence_count(date(1899, 1, 31), "monthly", start, end) == 1
+    assert recurring_occurrence_count(date(2026, 1, 31), "monthly", date(2026, 1, 31), date(2026, 3, 2)) == 2
+    assert recurring_occurrence_count(date(2028, 1, 31), "monthly", date(2028, 3, 29), date(2028, 4, 29)) == 2
