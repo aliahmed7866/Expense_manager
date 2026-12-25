@@ -1,5 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -u
+export GIT_TERMINAL_PROMPT=0
 
 APP_DIR="${EXPENSE_APP_DIR:-$HOME/Expense_manager}"
 BRANCH="${EXPENSE_BRANCH:-main}"
@@ -104,14 +105,30 @@ deploy_once() {
   DEPLOYED_UPDATE=1
 }
 
+# Serialise changes with Admin Hub and the other Termux app updaters.
+# Only a one-shot command from the Hub runs under its parent's lock.
+coordinated_deploy() {
+  if [ "${1:-}" = "--once" ] && [ "${AYCF_HUB_UPDATE_TARGET:-}" = "expenses" ]; then
+    deploy_once
+    return $?
+  fi
+  local gate="$HOME/.local/state/termux-apps"
+  mkdir -p "$gate" || return 1
+  {
+    flock -n 7 || { echo "Another app is changing. Update deferred." >&2; return 75; }
+    # Keep the gate in this shell, never in an installed service or idle sleep.
+    deploy_once 7>&-
+  } 7>>"$gate/change.lock"
+}
+
 if [ "${1:-}" = "--once" ]; then
-  deploy_once
+  coordinated_deploy --once
   exit $?
 fi
 
 while true; do
   DEPLOYED_UPDATE=0
-  deploy_once || true
+  coordinated_deploy || true
   if [ "$DEPLOYED_UPDATE" = "1" ]; then
     exec bash "$APP_DIR/termux/auto-deploy.sh"
   fi
